@@ -1,0 +1,40 @@
+name: Build APK6
+on:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install deps
+        run: |
+          sudo apt update
+          sudo apt install -y git zip unzip autoconf libtool pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo5 cmake libffi-dev libssl-dev
+          pip install --upgrade pip
+          pip install buildozer==1.6.0 cython==0.29.36 virtualenv packaging
+      - name: Patch packaging
+        run: |
+          python3 - << 'PY'
+          import packaging.version as m, pathlib, re
+          p = pathlib.Path(m.__file__)
+          s = p.read_text()
+          s2, n = re.subn(r"(def __init__\(self, version[^)]*\)[^:]*:\n)", r"\1        if 'rc' in str(version): version = '0'\n", s)
+          p.write_text(s2)
+          print("patched", n, p)
+          PY
+      - name: Fix versions
+        run: |
+          sed -i "/^\[buildozer\]/i android.api = 34\nandroid.minapi = 21\nandroid.ndk = 25b\nandroid.accept_sdk_license = True" buildozer.spec
+      - name: Build APK
+        run: buildozer android debug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: myapp-apk
+          path: bin/*.apk
